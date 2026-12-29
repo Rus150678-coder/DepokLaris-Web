@@ -1,0 +1,65 @@
+import { useEffect, useState } from 'react';
+import { Package } from 'lucide-react';
+import { safeUrl } from '../lib/format';
+
+interface ProductImageProps {
+  src?: string | null;
+  fallbackSrc?: string | null;
+  emoji?: string | null;
+  alt: string;
+  className?: string;
+  emojiSizeClass?: string;
+}
+
+export function ProductImage({
+  src,
+  fallbackSrc,
+  emoji,
+  alt,
+  className = '',
+  emojiSizeClass = 'text-4xl',
+}: ProductImageProps) {
+  const primary = safeUrl(src);
+  const secondary = safeUrl(fallbackSrc);
+  const [activeSrc, setActiveSrc] = useState<string | null>(primary || secondary);
+
+  useEffect(() => {
+    setActiveSrc(primary || secondary);
+  }, [primary, secondary]);
+
+  const handleError = () => {
+    if (activeSrc && secondary && activeSrc !== secondary) {
+      setActiveSrc(secondary);
+    } else {
+      setActiveSrc(null);
+    }
+  };
+
+  if (!activeSrc) {
+    return (
+      <div
+        className={`flex flex-col items-center justify-center bg-[#ECFDF5] text-[#0B8A4B] ${className}`}
+        role="img"
+        aria-label={alt}
+      >
+        {emoji && emoji.trim() ? (
+          <span className={`leading-none select-none ${emojiSizeClass}`} aria-hidden="true">
+            {emoji}
+          </span>
+        ) : (
+          <Package className="h-8 w-8 stroke-[1.5] text-[#0B8A4B]/60" aria-hidden="true" />
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={activeSrc}
+      alt={alt}
+      referrerPolicy="no-referrer"
+      onError={handleError}
+      className={`object-cover ${className}`}
+    />
+  );
+}
