@@ -2,8 +2,10 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './contexts/AuthContext';
 import { CartProvider } from './contexts/CartContext';
+import { SellerAlertsProvider } from './contexts/SellerAlertsContext';
 import { ToastProvider } from './contexts/ToastContext';
 import { CartPage } from './pages/CartPage';
+import { CheckoutSuccessPage } from './pages/CheckoutSuccessPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
 import { MyOrdersPage } from './pages/MyOrdersPage';
@@ -26,8 +28,9 @@ export default function App() {
   return (
     <ToastProvider>
       <AuthProvider>
-        <CartProvider>
-          <BrowserRouter>
+        <SellerAlertsProvider>
+          <CartProvider>
+            <BrowserRouter>
             <Routes>
               {/* Auth */}
               <Route path="/login" element={<LoginPage />} />
@@ -40,6 +43,14 @@ export default function App() {
               <Route path="/" element={<ShopPage />} />
               <Route path="/produk/:id" element={<ProductDetailPage />} />
               <Route path="/keranjang" element={<CartPage />} />
+              <Route
+                path="/checkout-sukses"
+                element={
+                  <ProtectedRoute>
+                    <CheckoutSuccessPage />
+                  </ProtectedRoute>
+                }
+              />
               <Route
                 path="/pesanan"
                 element={
@@ -128,8 +139,9 @@ export default function App() {
               {/* Fallback */}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
-          </BrowserRouter>
-        </CartProvider>
+            </BrowserRouter>
+          </CartProvider>
+        </SellerAlertsProvider>
       </AuthProvider>
     </ToastProvider>
   );

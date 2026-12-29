@@ -7,6 +7,7 @@ import { VerificationStatusText } from '../../components/StatusText';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { DEPOK_KECAMATAN, getErrorMessage, safeUrl } from '../../lib/format';
+import { normalizeIndonesianMobileTo62 } from '../../lib/whatsapp';
 import { createStore, deleteStore, getStoreByOwner, updateStore } from '../../services/stores';
 import type { Store } from '../../types/database';
 import { SELLER_NAV_ITEMS } from './sellerNav';
@@ -33,6 +34,7 @@ export function SellerStorePage() {
   const [bisaCod, setBisaCod] = useState(true);
   const [bisaAntarLokal, setBisaAntarLokal] = useState(true);
   const [status, setStatus] = useState('aktif');
+  const [waError, setWaError] = useState<string | null>(null);
 
   const applyStore = (s: Store | null) => {
     setStore(s);
@@ -76,6 +78,14 @@ export function SellerStorePage() {
       return;
     }
 
+    const normalizedWa = normalizeIndonesianMobileTo62(nomorWa);
+    if (!normalizedWa) {
+      setWaError('Nomor WhatsApp tidak valid');
+      toastError('Nomor WhatsApp tidak valid', 'Gunakan nomor HP Indonesia aktif (contoh: 081234567890).');
+      return;
+    }
+    setWaError(null);
+
     const trimmedLogo = logoUrl.trim();
     const validLogo = trimmedLogo ? safeUrl(trimmedLogo) : null;
     if (trimmedLogo && !validLogo) {
@@ -92,7 +102,7 @@ export function SellerStorePage() {
           deskripsi: deskripsi.trim() || null,
           kecamatan: kecamatan.trim() || null,
           alamat: alamat.trim() || null,
-          nomor_wa: nomorWa.trim() || null,
+          nomor_wa: normalizedWa,
           logo_url: validLogo,
           jam_buka: jamBuka.trim() || null,
           jam_tutup: jamTutup.trim() || null,
@@ -110,7 +120,7 @@ export function SellerStorePage() {
           deskripsi: deskripsi.trim() || null,
           kecamatan: kecamatan.trim() || null,
           alamat: alamat.trim() || null,
-          nomor_wa: nomorWa.trim() || null,
+          nomor_wa: normalizedWa,
           logo_url: validLogo,
           jam_buka: jamBuka.trim() || null,
           jam_tutup: jamTutup.trim() || null,
@@ -208,7 +218,7 @@ export function SellerStorePage() {
             )}
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
             <div>
               <label htmlFor="store-nama" className="mb-1.5 block text-sm font-medium text-slate-700">
                 Nama Toko
@@ -260,16 +270,34 @@ export function SellerStorePage() {
 
               <div>
                 <label htmlFor="store-wa" className="mb-1.5 block text-sm font-medium text-slate-700">
-                  Nomor WhatsApp
+                  Nomor WhatsApp Aktif <span className="text-red-600">*</span>
                 </label>
                 <input
                   id="store-wa"
                   type="tel"
+                  required
                   value={nomorWa}
-                  onChange={(e) => setNomorWa(e.target.value)}
-                  placeholder="0812xxxxxxxx"
-                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 focus:border-green-700 focus:outline-none focus:ring-2 focus:ring-green-700/20"
+                  onChange={(e) => {
+                    setNomorWa(e.target.value);
+                    if (waError) setWaError(null);
+                  }}
+                  placeholder="08xxxxxxxxxx"
+                  aria-invalid={Boolean(waError)}
+                  className={`h-10 w-full rounded-lg border bg-white px-3 font-mono text-sm text-slate-900 placeholder:font-sans focus:outline-none focus:ring-2 ${
+                    waError
+                      ? 'border-red-400 focus:border-red-500 focus:ring-red-100'
+                      : 'border-slate-300 focus:border-green-700 focus:ring-green-700/20'
+                  }`}
                 />
+                {waError ? (
+                  <p role="alert" className="mt-1 text-xs font-medium text-red-600">
+                    {waError}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Order dari pembeli akan dikirim ke nomor ini
+                  </p>
+                )}
               </div>
             </div>
 

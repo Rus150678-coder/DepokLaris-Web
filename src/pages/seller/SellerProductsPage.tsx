@@ -11,6 +11,7 @@ import { ActiveStatusText } from '../../components/StatusText';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { formatRupiah, getErrorMessage, safeUrl } from '../../lib/format';
+import { isValidIndonesianMobile } from '../../lib/whatsapp';
 import { listCategories } from '../../services/categories';
 import {
   createProduct,
@@ -90,7 +91,16 @@ export function SellerProductsPage() {
     );
   }, [products, search]);
 
+  const hasValidStoreWa = Boolean(store && isValidIndonesianMobile(store.nomor_wa));
+
   const openCreateModal = () => {
+    if (!hasValidStoreWa) {
+      toastError(
+        'Lengkapi nomor WhatsApp toko',
+        'Isi nomor WhatsApp toko yang valid sebelum menambah atau menerbitkan produk.'
+      );
+      return;
+    }
     setEditing(null);
     setNama('');
     setDeskripsi('');
@@ -136,6 +146,14 @@ export function SellerProductsPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!store) return;
+
+    if ((!editing || aktif) && !hasValidStoreWa) {
+      toastError(
+        'Lengkapi nomor WhatsApp toko',
+        'Produk baru tidak dapat ditambahkan atau diterbitkan sebelum nomor WhatsApp toko diisi dengan benar.'
+      );
+      return;
+    }
 
     const numericHarga = Number(harga);
     const numericHargaCoret = hargaCoret.trim() ? Number(hargaCoret) : null;
@@ -247,7 +265,13 @@ export function SellerProductsPage() {
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0B8A4B] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#065F46]"
+            disabled={!hasValidStoreWa}
+            title={
+              hasValidStoreWa
+                ? 'Tambah Produk'
+                : 'Lengkapi nomor WhatsApp toko terlebih dahulu'
+            }
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0B8A4B] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#065F46] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Tambah Produk</span>
@@ -319,13 +343,22 @@ export function SellerProductsPage() {
               }
               action={
                 !search ? (
-                  <button
-                    type="button"
-                    onClick={openCreateModal}
-                    className="rounded-xl bg-[#0B8A4B] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#065F46]"
-                  >
-                    Tambah Produk Pertama
-                  </button>
+                  hasValidStoreWa ? (
+                    <button
+                      type="button"
+                      onClick={openCreateModal}
+                      className="rounded-xl bg-[#0B8A4B] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#065F46]"
+                    >
+                      Tambah Produk Pertama
+                    </button>
+                  ) : (
+                    <Link
+                      to="/seller/toko"
+                      className="rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-amber-700"
+                    >
+                      Lengkapi Nomor WhatsApp Toko
+                    </Link>
+                  )
                 ) : undefined
               }
             />

@@ -6,6 +6,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { TableSkeleton } from '../../components/LoadingSkeleton';
 import { OrderStatusText } from '../../components/StatusText';
 import { useAuth } from '../../contexts/AuthContext';
+import { useSellerAlerts } from '../../contexts/SellerAlertsContext';
 import { useToast } from '../../contexts/ToastContext';
 import {
   ORDER_STATUS_LABEL,
@@ -22,6 +23,7 @@ import { SELLER_NAV_ITEMS } from './sellerNav';
 
 export function SellerOrdersPage() {
   const { user } = useAuth();
+  const { clearUnreadOrders, lastIncomingOrderId } = useSellerAlerts();
   const { success, error: toastError } = useToast();
 
   const [store, setStore] = useState<StoreRecord | null>(null);
@@ -53,8 +55,20 @@ export function SellerOrdersPage() {
   };
 
   useEffect(() => {
+    clearUnreadOrders();
+  }, [clearUnreadOrders, lastIncomingOrderId]);
+
+  useEffect(() => {
     if (user) loadData(user.id);
   }, [user]);
+
+  // Silently refresh orders list when a new realtime order arrives while viewing this page
+  useEffect(() => {
+    if (!lastIncomingOrderId || !store?.id) return;
+    listOrdersByStore(store.id)
+      .then((list) => setOrders(list))
+      .catch(() => {});
+  }, [lastIncomingOrderId, store?.id]);
 
   const filteredOrders = useMemo(() => {
     if (statusFilter === 'all') return orders;

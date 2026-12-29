@@ -7,11 +7,14 @@ import { ProductImage } from '../components/ProductImage';
 import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
 import { useToast } from '../contexts/ToastContext';
-import { DEPOK_KECAMATAN, formatRupiah, getErrorMessage } from '../lib/format';
+import { DEPOK_KECAMATAN, formatRupiah, getErrorMessage, shortOrderId } from '../lib/format';
+import { isValidIndonesianMobile, type CompletedOrderSummary } from '../lib/whatsapp';
+import { saveLastCheckoutOrders } from './CheckoutSuccessPage';
 import { createOrder, deleteOrder } from '../services/orders';
 import { createOrderItems } from '../services/orderItems';
 import { listProductsByIds } from '../services/products';
 import { listApprovedStores } from '../services/stores';
+import { supabase } from '../lib/supabase';
 import type { CartItem } from '../types/database';
 
 type MetodeBayar = 'COD' | 'Transfer';
@@ -61,6 +64,8 @@ export function CartPage() {
         storeId: string;
         storeName: string;
         kecamatan: string | null;
+        sellerWa: string | null;
+        hasValidWa: boolean;
         bisaCod: boolean;
         bisaAntarLokal: boolean;
         items: CartItem[];
@@ -76,10 +81,13 @@ export function CartPage() {
         existing.items.push(item);
         existing.subtotal += lineTotal;
       } else {
+        const wa = item.product.stores?.nomor_wa ?? null;
         map.set(storeId, {
           storeId,
           storeName: item.product.stores?.nama_toko || 'Toko UMKM Depok',
           kecamatan: item.product.stores?.kecamatan || null,
+          sellerWa: wa,
+          hasValidWa: isValidIndonesianMobile(wa),
           bisaCod: item.product.stores?.bisa_cod ?? true,
           bisaAntarLokal: item.product.stores?.bisa_antar_lokal ?? false,
           items: [item],
@@ -93,6 +101,11 @@ export function CartPage() {
 
   const codAvailableForAll = useMemo(
     () => groupedByStore.every((group) => group.bisaCod),
+    [groupedByStore]
+  );
+
+  const storesMissingWa = useMemo(
+    () => groupedByStore.filter((group) => !group.hasValidWa),
     [groupedByStore]
   );
 
@@ -149,6 +162,14 @@ export function CartPage() {
       return;
     }
 
+    if (storesMissingWa.length > 0) {
+      toastError(
+        'Penjual belum melengkapi WhatsApp',
+        `Checkout diblokir untuk toko: ${storesMissingWa.map((s) => s.storeName).join(', ')}.`
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       const productIds = items.map((i) => i.product.id);
@@ -158,11 +179,18 @@ export function CartPage() {
       ]);
       const liveMap = new Map(liveProducts.map((p) => [p.id, p]));
       const approvedStoreMap = new Map(approvedStores.map((s) => [s.id, s]));
+      const completedOrders: CompletedOrderSummary[] = [];
 
       for (const group of groupedByStore) {
-        if (!approvedStoreMap.has(group.storeId)) {
+        const liveStore = approvedStoreMap.get(group.storeId);
+        if (!liveStore) {
           throw new Error(
             `Toko "${group.storeName}" sedang tidak aktif atau belum terverifikasi.`
+          );
+        }
+        if (!isValidIndonesianMobile(liveStore.nomor_wa)) {
+          throw new Error(
+            `Penjual belum melengkapi WhatsApp (${group.storeName}). Hapus produk dari toko ini untuk melanjutkan checkout.`
           );
         }
 
@@ -226,14 +254,63 @@ export function CartPage() {
           await deleteOrder(createdOrder.id).catch(() => {});
           throw itemErr;
         }
+
+        const approvedStore = approvedStoreMap.get(group.storeId);
+        // Non-blocking Realtime broadcast ping for immediate seller web console alerts
+        try {
+          const pingChannel = supabase.channel(`seller-orders-ping:${group.storeId}`);
+          pingChannel.subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+              pingChannel
+                .send({
+                  type: 'broadcast',
+                  event: 'new_order',
+                  payload: {
+                    id: createdOrder.id,
+                    store_id: group.storeId,
+                    total: orderTotal,
+                    nama_penerima: namaPenerima.trim(),
+                  },
+                })
+                .finally(() => {
+                  setTimeout(() => supabase.removeChannel(pingChannel), 500);
+                });
+            }
+          });
+        } catch {
+          // Never block checkout completion on notification ping
+        }
+
+        completedOrders.push({
+          orderId: createdOrder.id,
+          shortId: shortOrderId(createdOrder.id),
+          storeId: group.storeId,
+          storeName: approvedStore?.nama_toko || group.storeName,
+          sellerWa: approvedStore?.nomor_wa ?? null,
+          buyerName: namaPenerima.trim(),
+          alamat: alamat.trim(),
+          kecamatan: kecamatan.trim(),
+          ongkir: orderOngkir,
+          subtotal: orderSubtotal,
+          total: orderTotal,
+          metodeBayar,
+          metodeKirim,
+          items: verifiedItems.map((it) => ({
+            nama_produk: it.nama_produk,
+            jumlah: it.jumlah,
+            harga: it.harga,
+            varian: it.varian,
+          })),
+        });
       }
 
       clearCart();
+      saveLastCheckoutOrders(completedOrders);
       success(
         'Pesanan berhasil dibuat',
         `${groupedByStore.length} pesanan telah dikirim dengan status menunggu.`
       );
-      navigate('/pesanan');
+      navigate('/checkout-sukses', { state: { orders: completedOrders }, replace: true });
     } catch (err) {
       toastError('Gagal membuat pesanan', getErrorMessage(err));
     } finally {
@@ -300,6 +377,16 @@ export function CartPage() {
                     {formatRupiah(group.subtotal)}
                   </p>
                 </div>
+
+                {!group.hasValidWa && (
+                  <div
+                    role="alert"
+                    className="border-b border-amber-200 bg-amber-50 px-5 py-2.5 text-xs font-semibold text-amber-800"
+                  >
+                    Penjual belum melengkapi WhatsApp — checkout tidak dapat dilakukan untuk toko
+                    ini.
+                  </div>
+                )}
 
                 <ul className="divide-y divide-slate-100">
                   {group.items.map(({ product, qty, varian }) => (
@@ -603,6 +690,16 @@ export function CartPage() {
               </div>
             </div>
 
+            {storesMissingWa.length > 0 && (
+              <p
+                role="alert"
+                className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold leading-relaxed text-amber-800"
+              >
+                Penjual belum melengkapi WhatsApp ({storesMissingWa.map((s) => s.storeName).join(', ')}
+                ). Hapus produk dari toko tersebut untuk melanjutkan checkout.
+              </p>
+            )}
+
             {!user && (
               <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
                 Anda belum masuk. Klik tombol di bawah untuk masuk atau daftar terlebih dahulu — isi
@@ -613,7 +710,7 @@ export function CartPage() {
             <button
               type="button"
               onClick={handleCheckout}
-              disabled={submitting}
+              disabled={submitting || (Boolean(user) && storesMissingWa.length > 0)}
               className="flex h-11 w-full items-center justify-center rounded-xl bg-[#0B8A4B] px-4 text-sm font-semibold text-white shadow-sm transition-colors duration-200 hover:bg-[#065F46] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting
