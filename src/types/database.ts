@@ -18,6 +18,10 @@ export interface Profile {
   role: UserRole;
   kecamatan: string | null;
   alamat: string | null;
+  alamat_detail?: string | null;
+  patokan?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   created_at: string | null;
 }
 
@@ -38,6 +42,8 @@ export interface Store {
   rating: number | null;
   created_at: string | null;
   verification_status: StoreVerificationStatus;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 export interface Product {
@@ -89,6 +95,11 @@ export interface Order {
   status: OrderStatus;
   catatan: string | null;
   created_at: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  commission_rate?: number | null;
+  commission_amount?: number | null;
+  commission_status?: string | null;
   stores?: Pick<Store, 'id' | 'nama_toko' | 'kecamatan'> | null;
   profiles?: Pick<Profile, 'id' | 'nama' | 'nomor_wa' | 'kecamatan' | 'alamat'> | null;
   order_items?: OrderItem[];

@@ -1,3 +1,5 @@
+import { buildGoogleMapsUrl } from './geo';
+
 export const INDONESIAN_WA_REGEX = /^(\+62|62|0)8[1-9][0-9]{7,11}$/;
 
 /**
@@ -54,7 +56,10 @@ export interface CompletedOrderSummary {
   sellerWa: string | null;
   buyerName: string;
   alamat: string;
+  patokan?: string | null;
   kecamatan: string;
+  latitude?: number | null;
+  longitude?: number | null;
   ongkir: number;
   subtotal: number;
   total: number;
@@ -75,14 +80,28 @@ export function buildOrderWhatsAppMessage(order: CompletedOrderSummary): string 
     return `- ${it.nama_produk} x${it.jumlah} = Rp${formatPlainRupiah(lineSubtotal)}`;
   });
 
-  return [
+  const displayShortId = order.shortId.startsWith('#') ? order.shortId : `#${order.shortId}`;
+  const mapsUrl = buildGoogleMapsUrl(order.latitude, order.longitude);
+  const fullAlamat = order.patokan?.trim()
+    ? `${order.alamat} (${order.patokan.trim()}), ${order.kecamatan}`
+    : `${order.alamat}, ${order.kecamatan}`;
+
+  const lines = [
     `Halo ${order.storeName}, saya ${order.buyerName} baru order di DepokLaris:`,
     ...itemLines,
+    `Ongkir: Rp${formatPlainRupiah(order.ongkir)}`,
     `Total: Rp${formatPlainRupiah(order.total)}`,
-    `Alamat: ${order.alamat}, ${order.kecamatan}`,
-    `No. Order: ${order.shortId}`,
-    'Mohon segera diproses ya.',
-  ].join('\n');
+    `Pembayaran: ${order.metodeBayar}`,
+    `Alamat: ${fullAlamat}`,
+    `No. Order: ${displayShortId}`,
+  ];
+
+  if (mapsUrl) {
+    lines.push(`Lokasi: ${mapsUrl}`);
+  }
+
+  lines.push('Mohon segera diproses ya.');
+  return lines.join('\n');
 }
 
 export function buildOrderWhatsAppUrl(order: CompletedOrderSummary): string | null {

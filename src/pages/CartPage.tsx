@@ -3,16 +3,19 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Minus, Plus, Trash2 } from 'lucide-react';
 import { BuyerLayout } from '../components/BuyerLayout';
 import { EmptyState } from '../components/EmptyState';
+import { LocationPinPicker } from '../components/LocationPinPicker';
 import { ProductImage } from '../components/ProductImage';
 import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
 import { useToast } from '../contexts/ToastContext';
 import { DEPOK_KECAMATAN, formatRupiah, getErrorMessage, shortOrderId } from '../lib/format';
+import { isValidCoordPair, isWithinDepokBounds, type GeoCoords } from '../lib/geo';
 import { isValidIndonesianMobile, type CompletedOrderSummary } from '../lib/whatsapp';
 import { saveLastCheckoutOrders } from './CheckoutSuccessPage';
 import { createOrder, deleteOrder } from '../services/orders';
 import { createOrderItems } from '../services/orderItems';
 import { listProductsByIds } from '../services/products';
+import { getProfileLocation, updateOwnProfile } from '../services/profiles';
 import { listApprovedStores } from '../services/stores';
 import { supabase } from '../lib/supabase';
 import type { CartItem } from '../types/database';
@@ -28,6 +31,7 @@ interface CheckoutFieldErrors {
   nomorWa?: string;
   alamat?: string;
   kecamatan?: string;
+  pin?: string;
   metodeKirim?: string;
   metodeBayar?: string;
 }
@@ -41,14 +45,16 @@ export function CartPage() {
   const [namaPenerima, setNamaPenerima] = useState('');
   const [nomorWa, setNomorWa] = useState('');
   const [alamat, setAlamat] = useState('');
+  const [patokan, setPatokan] = useState('');
   const [kecamatan, setKecamatan] = useState('');
+  const [pinCoords, setPinCoords] = useState<GeoCoords | null>(null);
   const [metodeKirim, setMetodeKirim] = useState<MetodeKirim>('Antar Lokal');
   const [metodeBayar, setMetodeBayar] = useState<MetodeBayar>('COD');
   const [catatan, setCatatan] = useState('');
   const [fieldErrors, setFieldErrors] = useState<CheckoutFieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
 
-  // Prefill from logged-in user profile (live columns: nama, nomor_wa, alamat, kecamatan)
+  // Prefill from logged-in user profile + optional saved GPS columns
   useEffect(() => {
     if (!profile) return;
     if (profile.nama && !namaPenerima) setNamaPenerima(profile.nama);
@@ -56,6 +62,28 @@ export function CartPage() {
     if (profile.alamat && !alamat) setAlamat(profile.alamat);
     if (profile.kecamatan && !kecamatan) setKecamatan(profile.kecamatan);
   }, [profile]);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    getProfileLocation(user.id).then((loc) => {
+      if (!active || !loc) return;
+      if (loc.alamat_detail) {
+        setAlamat((prev) => prev || loc.alamat_detail || '');
+      }
+      if (loc.patokan) {
+        setPatokan((prev) => prev || loc.patokan || '');
+      }
+      if (isValidCoordPair(loc.latitude, loc.longitude)) {
+        setPinCoords((prev) =>
+          prev ?? { lat: loc.latitude as number, lng: loc.longitude as number }
+        );
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
   const groupedByStore = useMemo(() => {
     const map = new Map<
@@ -130,6 +158,11 @@ export function CartPage() {
     if (!nomorWa.trim()) errors.nomorWa = 'Nomor WhatsApp wajib diisi.';
     if (!alamat.trim()) errors.alamat = 'Alamat lengkap wajib diisi.';
     if (!kecamatan.trim()) errors.kecamatan = 'Pilih kecamatan di Depok.';
+    if (!pinCoords) {
+      errors.pin = 'Tandai titik lokasi pengantaran di peta.';
+    } else if (!isWithinDepokBounds(pinCoords.lat, pinCoords.lng)) {
+      errors.pin = 'Lokasi di luar wilayah Depok';
+    }
     if (!METODE_KIRIM_OPTIONS.includes(metodeKirim)) {
       errors.metodeKirim = 'Pilih metode pengiriman.';
     }
@@ -236,6 +269,8 @@ export function CartPage() {
           diskon: orderDiskon,
           total: orderTotal,
           catatan: catatan.trim() || null,
+          latitude: pinCoords?.lat ?? null,
+          longitude: pinCoords?.lng ?? null,
         });
 
         try {
@@ -289,7 +324,10 @@ export function CartPage() {
           sellerWa: approvedStore?.nomor_wa ?? null,
           buyerName: namaPenerima.trim(),
           alamat: alamat.trim(),
+          patokan: patokan.trim() || null,
           kecamatan: kecamatan.trim(),
+          latitude: pinCoords?.lat ?? null,
+          longitude: pinCoords?.lng ?? null,
           ongkir: orderOngkir,
           subtotal: orderSubtotal,
           total: orderTotal,
@@ -302,6 +340,18 @@ export function CartPage() {
             varian: it.varian,
           })),
         });
+      }
+
+      // Best-effort save updated buyer address/pin back to profile for next checkout
+      if (pinCoords) {
+        updateOwnProfile(user.id, {
+          alamat: alamat.trim(),
+          alamat_detail: alamat.trim(),
+          patokan: patokan.trim() || null,
+          kecamatan: kecamatan.trim(),
+          latitude: pinCoords.lat,
+          longitude: pinCoords.lng,
+        }).catch(() => {});
       }
 
       clearCart();
@@ -580,6 +630,34 @@ export function CartPage() {
                   <p className="mt-1 text-xs text-red-600">{fieldErrors.alamat}</p>
                 )}
               </div>
+
+              <div>
+                <label
+                  htmlFor="checkout-patokan"
+                  className="mb-1 block text-sm font-medium text-[#1E293B]"
+                >
+                  Patokan <span className="text-xs font-normal text-[#64748B]">(opsional)</span>
+                </label>
+                <input
+                  id="checkout-patokan"
+                  type="text"
+                  value={patokan}
+                  onChange={(e) => setPatokan(e.target.value)}
+                  placeholder="Contoh: rumah pagar hijau, seberang masjid"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-[#1E293B] transition-colors duration-200 focus:border-[#0B8A4B] focus:outline-none focus:ring-2 focus:ring-[#0B8A4B]/15"
+                />
+              </div>
+
+              <LocationPinPicker
+                label="Titik Lokasi Pengantaran"
+                value={pinCoords}
+                onChange={(coords) => {
+                  setPinCoords(coords);
+                  clearFieldError('pin');
+                }}
+                error={fieldErrors.pin}
+                heightClass="h-56"
+              />
 
               <div>
                 <label

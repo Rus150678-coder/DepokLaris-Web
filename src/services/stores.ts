@@ -1,10 +1,35 @@
 import { supabase } from '../lib/supabase';
 import type { Store, StoreVerificationStatus } from '../types/database';
+import { isUnknownColumnError } from './profiles';
 
 const TABLE = 'stores';
 
 const SELECT_FIELDS =
   'id, owner_id, nama_toko, deskripsi, kecamatan, alamat, nomor_wa, logo_url, jam_buka, jam_tutup, bisa_cod, bisa_antar_lokal, status, rating, created_at, verification_status';
+
+export interface StoreLocation {
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export async function getStoreLocation(id: string): Promise<StoreLocation | null> {
+  try {
+    const { data, error } = await supabase
+      .from(TABLE)
+      .select('latitude, longitude')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    const row = data as Partial<StoreLocation>;
+    return {
+      latitude: typeof row.latitude === 'number' ? row.latitude : null,
+      longitude: typeof row.longitude === 'number' ? row.longitude : null,
+    };
+  } catch {
+    return null;
+  }
+}
 
 export type CreateStorePayload = {
   owner_id: string;
@@ -19,6 +44,8 @@ export type CreateStorePayload = {
   bisa_cod: boolean;
   bisa_antar_lokal: boolean;
   status?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 };
 
 export type UpdateStorePayload = {
@@ -33,6 +60,8 @@ export type UpdateStorePayload = {
   bisa_cod?: boolean;
   bisa_antar_lokal?: boolean;
   status?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 };
 
 export async function listStores(): Promise<Store[]> {
@@ -88,7 +117,7 @@ export async function getStoreById(id: string): Promise<Store | null> {
  * so the database default (`pending`) is applied safely.
  */
 export async function createStore(payload: CreateStorePayload): Promise<Store> {
-  const safePayload = {
+  let safePayload: Record<string, unknown> = {
     owner_id: payload.owner_id,
     nama_toko: payload.nama_toko,
     deskripsi: payload.deskripsi ?? null,
@@ -103,14 +132,45 @@ export async function createStore(payload: CreateStorePayload): Promise<Store> {
     status: payload.status ?? 'aktif',
   };
 
-  const { data, error } = await supabase
-    .from(TABLE)
-    .insert(safePayload)
-    .select(SELECT_FIELDS)
-    .single();
+  if (typeof payload.latitude === 'number' && Number.isFinite(payload.latitude)) {
+    safePayload.latitude = payload.latitude;
+  }
+  if (typeof payload.longitude === 'number' && Number.isFinite(payload.longitude)) {
+    safePayload.longitude = payload.longitude;
+  }
+
+  let data: unknown = null;
+  let error: { code?: string; message?: string } | null = null;
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const res = await supabase
+      .from(TABLE)
+      .insert(safePayload)
+      .select(SELECT_FIELDS)
+      .single();
+
+    data = res.data;
+    error = res.error;
+
+    if (!error || !isUnknownColumnError(error)) break;
+    const next = { ...safePayload };
+    delete next.latitude;
+    delete next.longitude;
+    safePayload = next;
+  }
 
   if (error) throw error;
-  return data as Store;
+  return {
+    ...(data as Store),
+    latitude:
+      typeof payload.latitude === 'number' && Number.isFinite(payload.latitude)
+        ? payload.latitude
+        : null,
+    longitude:
+      typeof payload.longitude === 'number' && Number.isFinite(payload.longitude)
+        ? payload.longitude
+        : null,
+  };
 }
 
 /**
@@ -119,7 +179,7 @@ export async function createStore(payload: CreateStorePayload): Promise<Store> {
  * are NEVER sent (respects `guard_store_verification` trigger).
  */
 export async function updateStore(id: string, payload: UpdateStorePayload): Promise<Store> {
-  const safePayload: UpdateStorePayload = {};
+  let safePayload: Record<string, unknown> = {};
   if ('nama_toko' in payload && payload.nama_toko !== undefined) {
     safePayload.nama_toko = payload.nama_toko;
   }
@@ -137,16 +197,46 @@ export async function updateStore(id: string, payload: UpdateStorePayload): Prom
     safePayload.bisa_antar_lokal = payload.bisa_antar_lokal;
   }
   if ('status' in payload) safePayload.status = payload.status;
+  if (typeof payload.latitude === 'number' && Number.isFinite(payload.latitude)) {
+    safePayload.latitude = payload.latitude;
+  }
+  if (typeof payload.longitude === 'number' && Number.isFinite(payload.longitude)) {
+    safePayload.longitude = payload.longitude;
+  }
 
-  const { data, error } = await supabase
-    .from(TABLE)
-    .update(safePayload)
-    .eq('id', id)
-    .select(SELECT_FIELDS)
-    .single();
+  let data: unknown = null;
+  let error: { code?: string; message?: string } | null = null;
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const res = await supabase
+      .from(TABLE)
+      .update(safePayload)
+      .eq('id', id)
+      .select(SELECT_FIELDS)
+      .single();
+
+    data = res.data;
+    error = res.error;
+
+    if (!error || !isUnknownColumnError(error)) break;
+    const next = { ...safePayload };
+    delete next.latitude;
+    delete next.longitude;
+    safePayload = next;
+  }
 
   if (error) throw error;
-  return data as Store;
+  return {
+    ...(data as Store),
+    latitude:
+      typeof payload.latitude === 'number' && Number.isFinite(payload.latitude)
+        ? payload.latitude
+        : (data as Store).latitude,
+    longitude:
+      typeof payload.longitude === 'number' && Number.isFinite(payload.longitude)
+        ? payload.longitude
+        : (data as Store).longitude,
+  };
 }
 
 export async function setStoreStatus(id: string, status: string): Promise<Store> {

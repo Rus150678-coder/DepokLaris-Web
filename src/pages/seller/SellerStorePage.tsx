@@ -3,12 +3,20 @@ import { Trash2 } from 'lucide-react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ConsoleLayout } from '../../components/ConsoleLayout';
 import { EmptyState } from '../../components/EmptyState';
+import { LocationPinPicker } from '../../components/LocationPinPicker';
 import { VerificationStatusText } from '../../components/StatusText';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { DEPOK_KECAMATAN, getErrorMessage, safeUrl } from '../../lib/format';
+import { isValidCoordPair, isWithinDepokBounds, type GeoCoords } from '../../lib/geo';
 import { normalizeIndonesianMobileTo62 } from '../../lib/whatsapp';
-import { createStore, deleteStore, getStoreByOwner, updateStore } from '../../services/stores';
+import {
+  createStore,
+  deleteStore,
+  getStoreByOwner,
+  getStoreLocation,
+  updateStore,
+} from '../../services/stores';
 import type { Store } from '../../types/database';
 import { SELLER_NAV_ITEMS } from './sellerNav';
 
@@ -35,8 +43,10 @@ export function SellerStorePage() {
   const [bisaAntarLokal, setBisaAntarLokal] = useState(true);
   const [status, setStatus] = useState('aktif');
   const [waError, setWaError] = useState<string | null>(null);
+  const [pinCoords, setPinCoords] = useState<GeoCoords | null>(null);
+  const [pinError, setPinError] = useState<string | null>(null);
 
-  const applyStore = (s: Store | null) => {
+  const applyStore = (s: Store | null, loc?: { latitude: number | null; longitude: number | null } | null) => {
     setStore(s);
     setNamaToko(s?.nama_toko ?? '');
     setDeskripsi(s?.deskripsi ?? '');
@@ -49,6 +59,13 @@ export function SellerStorePage() {
     setBisaCod(s?.bisa_cod ?? true);
     setBisaAntarLokal(s?.bisa_antar_lokal ?? false);
     setStatus(s?.status ?? 'aktif');
+    const lat = loc?.latitude ?? s?.latitude;
+    const lng = loc?.longitude ?? s?.longitude;
+    if (isValidCoordPair(lat, lng)) {
+      setPinCoords({ lat: lat as number, lng: lng as number });
+    } else if (!s) {
+      setPinCoords(null);
+    }
   };
 
   const loadStore = async (ownerId: string) => {
@@ -56,7 +73,8 @@ export function SellerStorePage() {
     setFetchError(null);
     try {
       const own = await getStoreByOwner(ownerId);
-      applyStore(own);
+      const loc = own ? await getStoreLocation(own.id) : null;
+      applyStore(own, loc);
     } catch (err) {
       const msg = getErrorMessage(err);
       setFetchError(msg);
@@ -86,6 +104,18 @@ export function SellerStorePage() {
     }
     setWaError(null);
 
+    if (!pinCoords) {
+      setPinError('Tandai titik lokasi toko Anda di peta.');
+      toastError('Lokasi toko wajib ditandai', 'Gunakan GPS atau geser pin ke lokasi toko Anda.');
+      return;
+    }
+    if (!isWithinDepokBounds(pinCoords.lat, pinCoords.lng)) {
+      setPinError('Lokasi di luar wilayah Depok');
+      toastError('Lokasi di luar wilayah Depok', 'Pastikan titik pin berada di area Kota Depok.');
+      return;
+    }
+    setPinError(null);
+
     const trimmedLogo = logoUrl.trim();
     const validLogo = trimmedLogo ? safeUrl(trimmedLogo) : null;
     if (trimmedLogo && !validLogo) {
@@ -109,8 +139,10 @@ export function SellerStorePage() {
           bisa_cod: bisaCod,
           bisa_antar_lokal: bisaAntarLokal,
           status: status.trim() || 'aktif',
+          latitude: pinCoords.lat,
+          longitude: pinCoords.lng,
         });
-        applyStore(updated);
+        applyStore(updated, { latitude: pinCoords.lat, longitude: pinCoords.lng });
         await refreshStore();
         success('Toko diperbarui', 'Perubahan profil toko berhasil disimpan.');
       } else {
@@ -127,8 +159,10 @@ export function SellerStorePage() {
           bisa_cod: bisaCod,
           bisa_antar_lokal: bisaAntarLokal,
           status: status.trim() || 'aktif',
+          latitude: pinCoords.lat,
+          longitude: pinCoords.lng,
         });
-        applyStore(created);
+        applyStore(created, { latitude: pinCoords.lat, longitude: pinCoords.lng });
         await refreshStore();
         success('Toko berhasil dibuat', 'Sekarang Anda dapat menambahkan produk.');
       }
@@ -314,6 +348,17 @@ export function SellerStorePage() {
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-green-700 focus:outline-none focus:ring-2 focus:ring-green-700/20"
               />
             </div>
+
+            <LocationPinPicker
+              label="Titik Lokasi Toko"
+              value={pinCoords}
+              onChange={(coords) => {
+                setPinCoords(coords);
+                setPinError(null);
+              }}
+              error={pinError}
+              heightClass="h-64"
+            />
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>

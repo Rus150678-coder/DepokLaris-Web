@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, MapPin, Phone, User } from 'lucide-react';
+import { LocationPinPicker } from '../components/LocationPinPicker';
 import { SocialAuthButtons, SocialAuthDivider } from '../components/SocialAuthButtons';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { DEPOK_KECAMATAN, getErrorMessage, safeReturnTo } from '../lib/format';
+import { isWithinDepokBounds, type GeoCoords } from '../lib/geo';
 
 export function RegisterPage() {
   const { signUp, signInWithOAuth, user, loading: authLoading } = useAuth();
@@ -26,6 +28,10 @@ export function RegisterPage() {
   const [password, setPassword] = useState('');
   const [noWa, setNoWa] = useState('');
   const [kecamatan, setKecamatan] = useState('');
+  const [alamat, setAlamat] = useState('');
+  const [patokan, setPatokan] = useState('');
+  const [pinCoords, setPinCoords] = useState<GeoCoords | null>(null);
+  const [pinError, setPinError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [oauthProvider, setOauthProvider] = useState<'google' | 'facebook' | null>(null);
@@ -63,6 +69,21 @@ export function RegisterPage() {
       setErrorMsg('Pilih kecamatan domisili Anda di Depok.');
       return;
     }
+    if (!alamat.trim()) {
+      setErrorMsg('Alamat lengkap wajib diisi.');
+      return;
+    }
+    if (!pinCoords) {
+      setPinError('Tandai titik lokasi rumah Anda di peta.');
+      setErrorMsg('Tandai titik lokasi rumah Anda di peta.');
+      return;
+    }
+    if (!isWithinDepokBounds(pinCoords.lat, pinCoords.lng)) {
+      setPinError('Lokasi di luar wilayah Depok');
+      setErrorMsg('Lokasi di luar wilayah Depok');
+      return;
+    }
+    setPinError(null);
 
     setSubmitting(true);
     try {
@@ -72,6 +93,11 @@ export function RegisterPage() {
         password,
         no_wa: noWa,
         kecamatan,
+        alamat: alamat.trim(),
+        alamat_detail: alamat.trim(),
+        patokan: patokan.trim(),
+        latitude: pinCoords.lat,
+        longitude: pinCoords.lng,
       });
 
       if (result.needsEmailConfirmation) {
@@ -153,7 +179,7 @@ export function RegisterPage() {
 
       {/* Right registration form */}
       <div className="flex flex-1 flex-col items-center justify-center px-4 py-10 sm:px-8">
-        <div className="w-full max-w-md">
+        <div className="w-full max-w-lg">
           <div className="mb-8 flex items-center lg:hidden">
             <Link to="/" aria-label="DepokLaris">
               <img
@@ -356,6 +382,52 @@ export function RegisterPage() {
                       </select>
                     </div>
                   </div>
+
+                  <div>
+                    <label
+                      htmlFor="reg-alamat"
+                      className="mb-1.5 block text-sm font-medium text-slate-700"
+                    >
+                      Alamat Lengkap <span className="text-red-600">*</span>
+                    </label>
+                    <textarea
+                      id="reg-alamat"
+                      rows={2}
+                      required
+                      value={alamat}
+                      onChange={(e) => setAlamat(e.target.value)}
+                      placeholder="Nama jalan, nomor rumah, RT/RW, kelurahan"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-green-700 focus:outline-none focus:ring-2 focus:ring-green-700/20"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="reg-patokan"
+                      className="mb-1.5 block text-sm font-medium text-slate-700"
+                    >
+                      Patokan <span className="text-xs font-normal text-slate-400">(opsional)</span>
+                    </label>
+                    <input
+                      id="reg-patokan"
+                      type="text"
+                      value={patokan}
+                      onChange={(e) => setPatokan(e.target.value)}
+                      placeholder="Contoh: dekat minimarket, pagar hijau"
+                      className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-green-700 focus:outline-none focus:ring-2 focus:ring-green-700/20"
+                    />
+                  </div>
+
+                  <LocationPinPicker
+                    label="Titik Lokasi Rumah"
+                    value={pinCoords}
+                    onChange={(coords) => {
+                      setPinCoords(coords);
+                      setPinError(null);
+                    }}
+                    error={pinError}
+                    heightClass="h-56"
+                  />
 
                   <button
                     type="submit"

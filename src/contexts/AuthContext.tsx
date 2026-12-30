@@ -31,6 +31,11 @@ export interface SignUpPayload {
   password: string;
   no_wa: string;
   kecamatan: string;
+  alamat?: string;
+  alamat_detail?: string;
+  patokan?: string;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 export interface SignUpResult {
@@ -277,6 +282,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const cleanWa = payload.no_wa.trim();
     const cleanKecamatan = payload.kecamatan.trim();
 
+    const cleanAlamat = payload.alamat?.trim() || null;
+    const cleanAlamatDetail = payload.alamat_detail?.trim() || cleanAlamat;
+    const cleanPatokan = payload.patokan?.trim() || null;
+    const cleanLat = typeof payload.latitude === 'number' && Number.isFinite(payload.latitude)
+      ? payload.latitude
+      : null;
+    const cleanLng = typeof payload.longitude === 'number' && Number.isFinite(payload.longitude)
+      ? payload.longitude
+      : null;
+
     const { data, error } = await supabase.auth.signUp({
       email: cleanEmail,
       password: payload.password,
@@ -285,6 +300,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           nama: cleanNama,
           nomor_wa: cleanWa,
           kecamatan: cleanKecamatan,
+          alamat: cleanAlamat,
+          alamat_detail: cleanAlamatDetail,
+          patokan: cleanPatokan,
+          latitude: cleanLat,
+          longitude: cleanLng,
           role: 'pembeli',
         },
       },
@@ -334,6 +354,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         nama: cleanNama,
         nomor_wa: cleanWa,
         kecamatan: cleanKecamatan,
+        alamat: cleanAlamat,
+        alamat_detail: cleanAlamatDetail,
+        patokan: cleanPatokan,
+        latitude: cleanLat,
+        longitude: cleanLng,
       });
     } catch {
       savedProfile = await getProfileById(activeUser.id).catch(() => null);

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ShoppingBag, Store } from 'lucide-react';
+import { ExternalLink, MapPin, ShoppingBag, Store } from 'lucide-react';
 import { ConsoleLayout } from '../../components/ConsoleLayout';
 import { EmptyState } from '../../components/EmptyState';
 import { TableSkeleton } from '../../components/LoadingSkeleton';
+import { Modal } from '../../components/Modal';
 import { OrderStatusText } from '../../components/StatusText';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSellerAlerts } from '../../contexts/SellerAlertsContext';
@@ -16,6 +17,7 @@ import {
   getErrorMessage,
   shortOrderId,
 } from '../../lib/format';
+import { buildGoogleMapsUrl } from '../../lib/geo';
 import { listOrdersByStore, updateOrderStatus } from '../../services/orders';
 import { getStoreByOwner } from '../../services/stores';
 import type { Order, OrderStatus, Store as StoreRecord } from '../../types/database';
@@ -32,6 +34,7 @@ export function SellerOrdersPage() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<OrderStatus | 'all'>('all');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
 
   const loadData = async (ownerId: string) => {
     setLoading(true);
@@ -201,71 +204,95 @@ export function SellerOrdersPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredOrders.map((order) => (
-                      <tr key={order.id} className="align-top transition-colors duration-150 hover:bg-[#F8FAFC]">
-                        <td className="whitespace-nowrap px-5 py-3.5">
-                          <p className="font-mono text-xs font-semibold text-slate-900">
-                            {shortOrderId(order.id)}
-                          </p>
-                          <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                            {formatDateTime(order.created_at)}
-                          </p>
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <p className="font-medium text-slate-900">
-                            {order.nama_penerima || order.profiles?.nama || 'Pembeli'}
-                          </p>
-                          <p className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
-                            {order.nomor_wa || order.profiles?.nomor_wa || '-'}
-                          </p>
-                          {order.kecamatan && (
-                            <p className="text-xs text-slate-500">{order.kecamatan}</p>
-                          )}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          {order.order_items && order.order_items.length > 0 ? (
-                            <ul className="space-y-0.5 text-xs text-slate-700">
-                              {order.order_items.map((item) => (
-                                <li key={item.id} className="whitespace-nowrap">
-                                  {item.jumlah}× {item.nama_produk || item.products?.nama || 'Produk'}
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <span className="text-xs text-slate-400">-</span>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3.5 text-xs text-slate-700">
-                          <p>{order.metode_bayar || '-'}</p>
-                          {order.metode_kirim && (
-                            <p className="mt-0.5 text-slate-500">{order.metode_kirim}</p>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3.5 text-right font-mono font-semibold text-slate-900 tabular-nums">
-                          {formatRupiah(order.total)}
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3.5">
-                          <OrderStatusText status={order.status} />
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3.5">
-                          <select
-                            aria-label={`Ubah status pesanan ${shortOrderId(order.id)}`}
-                            value={order.status === 'pending' ? 'menunggu' : order.status}
-                            disabled={updatingId === order.id}
-                            onChange={(e) =>
-                              handleStatusChange(order.id, e.target.value as OrderStatus)
-                            }
-                            className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#1E293B] focus:border-[#0B8A4B] focus:outline-none focus:ring-2 focus:ring-[#0B8A4B]/20 disabled:opacity-50"
-                          >
-                            {ORDER_STATUS_OPTIONS.map((st) => (
-                              <option key={st} value={st}>
-                                {ORDER_STATUS_LABEL[st]}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                      </tr>
-                    ))}
+                    {filteredOrders.map((order) => {
+                      const mapsUrl = buildGoogleMapsUrl(order.latitude, order.longitude);
+                      return (
+                        <tr key={order.id} className="align-top transition-colors duration-150 hover:bg-[#F8FAFC]">
+                          <td className="whitespace-nowrap px-5 py-3.5">
+                            <p className="font-mono text-xs font-semibold text-slate-900">
+                              {shortOrderId(order.id)}
+                            </p>
+                            <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                              {formatDateTime(order.created_at)}
+                            </p>
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <p className="font-medium text-slate-900">
+                              {order.nama_penerima || order.profiles?.nama || 'Pembeli'}
+                            </p>
+                            <p className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
+                              {order.nomor_wa || order.profiles?.nomor_wa || '-'}
+                            </p>
+                            {order.kecamatan && (
+                              <p className="text-xs text-slate-500">{order.kecamatan}</p>
+                            )}
+                            {mapsUrl && (
+                              <a
+                                href={mapsUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-[#ECFDF5] px-2 py-1 text-[11px] font-bold text-[#065F46] transition-colors hover:bg-[#0B8A4B] hover:text-white"
+                              >
+                                <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span>Buka di Google Maps</span>
+                                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              </a>
+                            )}
+                          </td>
+                          <td className="px-5 py-3.5">
+                            {order.order_items && order.order_items.length > 0 ? (
+                              <ul className="space-y-0.5 text-xs text-slate-700">
+                                {order.order_items.map((item) => (
+                                  <li key={item.id} className="whitespace-nowrap">
+                                    {item.jumlah}× {item.nama_produk || item.products?.nama || 'Produk'}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <span className="text-xs text-slate-400">-</span>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap px-5 py-3.5 text-xs text-slate-700">
+                            <p>{order.metode_bayar || '-'}</p>
+                            {order.metode_kirim && (
+                              <p className="mt-0.5 text-slate-500">{order.metode_kirim}</p>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap px-5 py-3.5 text-right font-mono font-semibold text-slate-900 tabular-nums">
+                            {formatRupiah(order.total)}
+                          </td>
+                          <td className="whitespace-nowrap px-5 py-3.5">
+                            <OrderStatusText status={order.status} />
+                          </td>
+                          <td className="whitespace-nowrap px-5 py-3.5">
+                            <div className="flex items-center gap-2">
+                              <select
+                                aria-label={`Ubah status pesanan ${shortOrderId(order.id)}`}
+                                value={order.status === 'pending' ? 'menunggu' : order.status}
+                                disabled={updatingId === order.id}
+                                onChange={(e) =>
+                                  handleStatusChange(order.id, e.target.value as OrderStatus)
+                                }
+                                className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#1E293B] focus:border-[#0B8A4B] focus:outline-none focus:ring-2 focus:ring-[#0B8A4B]/20 disabled:opacity-50"
+                              >
+                                {ORDER_STATUS_OPTIONS.map((st) => (
+                                  <option key={st} value={st}>
+                                    {ORDER_STATUS_LABEL[st]}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedOrder(order)}
+                                className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#1E293B] transition-colors hover:bg-[#ECFDF5] hover:text-[#0B8A4B]"
+                              >
+                                Detail
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -273,6 +300,101 @@ export function SellerOrdersPage() {
           )}
         </div>
       )}
+
+      <Modal
+        open={Boolean(selectedOrder)}
+        onClose={() => setSelectedOrder(null)}
+        title={`Detail Pesanan ${selectedOrder ? shortOrderId(selectedOrder.id) : ''}`}
+        subtitle={selectedOrder ? formatDateTime(selectedOrder.created_at) : undefined}
+      >
+        {selectedOrder && (() => {
+          const mapsUrl = buildGoogleMapsUrl(selectedOrder.latitude, selectedOrder.longitude);
+          return (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4 border-b border-slate-100 pb-4 text-sm">
+                <div>
+                  <p className="text-xs text-[#64748B]">Pembeli</p>
+                  <p className="mt-0.5 font-semibold text-[#1E293B]">
+                    {selectedOrder.nama_penerima || selectedOrder.profiles?.nama || 'Pembeli'}
+                  </p>
+                  <p className="font-mono text-xs text-[#64748B] tabular-nums">
+                    {selectedOrder.nomor_wa || selectedOrder.profiles?.nomor_wa || '-'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-[#64748B]">Bayar / Kirim</p>
+                  <p className="mt-0.5 font-semibold text-[#1E293B]">
+                    {[selectedOrder.metode_bayar, selectedOrder.metode_kirim]
+                      .filter(Boolean)
+                      .join(' · ') || '-'}
+                  </p>
+                  <div className="mt-1">
+                    <OrderStatusText status={selectedOrder.status} />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2 text-sm">
+                <p className="text-xs text-[#64748B]">Alamat Pengiriman</p>
+                <p className="text-[#1E293B]">
+                  {selectedOrder.alamat || '-'}
+                  {selectedOrder.kecamatan ? `, ${selectedOrder.kecamatan}` : ''}
+                </p>
+                {mapsUrl && (
+                  <a
+                    href={mapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B8A4B] px-3.5 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#065F46]"
+                  >
+                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Buka di Google Maps</span>
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                )}
+              </div>
+
+              {selectedOrder.catatan && (
+                <div className="text-sm">
+                  <p className="text-xs text-[#64748B]">Catatan</p>
+                  <p className="mt-0.5 text-[#1E293B]">{selectedOrder.catatan}</p>
+                </div>
+              )}
+
+              <div>
+                <p className="mb-2 text-xs font-medium text-[#64748B]">Item Pesanan</p>
+                <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                  {(selectedOrder.order_items ?? []).map((item) => (
+                    <li key={item.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm">
+                      <span className="text-[#1E293B]">
+                        {item.jumlah}× {item.nama_produk || item.products?.nama || 'Produk'}
+                      </span>
+                      <span className="font-mono font-semibold text-[#1E293B] tabular-nums">
+                        {formatRupiah(item.jumlah * item.harga)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="space-y-1 border-t border-slate-100 pt-3 text-sm">
+                {selectedOrder.ongkir !== null && (
+                  <div className="flex justify-between text-[#64748B]">
+                    <span>Ongkir</span>
+                    <span className="font-mono tabular-nums">{formatRupiah(selectedOrder.ongkir)}</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between pt-1">
+                  <span className="font-semibold text-[#1E293B]">Total</span>
+                  <span className="font-mono text-lg font-bold text-[#0B8A4B] tabular-nums">
+                    {formatRupiah(selectedOrder.total)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
     </ConsoleLayout>
   );
 }

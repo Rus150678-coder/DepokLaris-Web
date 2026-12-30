@@ -14,6 +14,7 @@ import { QrConfirmPage } from './pages/QrConfirmPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { ShopPage } from './pages/ShopPage';
+import { AdminCommissionsPage } from './pages/admin/AdminCommissionsPage';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { AdminOrdersPage } from './pages/admin/AdminOrdersPage';
 import { AdminProductsPage } from './pages/admin/AdminProductsPage';
@@ -132,6 +133,14 @@ export default function App() {
                 element={
                   <ProtectedRoute allowedRoles={['admin']}>
                     <AdminOrdersPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/komisi"
+                element={
+                  <ProtectedRoute allowedRoles={['admin']}>
+                    <AdminCommissionsPage />
                   </ProtectedRoute>
                 }
               />

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Search, ShoppingBag } from 'lucide-react';
+import { ExternalLink, MapPin, Search, ShoppingBag } from 'lucide-react';
 import { ConsoleLayout } from '../../components/ConsoleLayout';
 import { EmptyState } from '../../components/EmptyState';
 import { TableSkeleton } from '../../components/LoadingSkeleton';
@@ -15,6 +15,7 @@ import {
   getErrorMessage,
   shortOrderId,
 } from '../../lib/format';
+import { buildGoogleMapsUrl } from '../../lib/geo';
 import { listAllOrders } from '../../services/orders';
 import type { Order, OrderStatus } from '../../types/database';
 import { ADMIN_NAV_ITEMS } from './adminNav';
@@ -249,13 +250,34 @@ export function AdminOrdersPage() {
               </div>
             </div>
 
-            {selectedOrder.alamat && (
-              <div className="text-sm">
+            {(selectedOrder.alamat || buildGoogleMapsUrl(selectedOrder.latitude, selectedOrder.longitude)) && (
+              <div className="space-y-2 text-sm">
                 <p className="text-xs text-slate-500">Alamat Pengiriman</p>
-                <p className="mt-0.5 text-slate-800">
-                  {selectedOrder.alamat}
-                  {selectedOrder.kecamatan ? `, ${selectedOrder.kecamatan}` : ''}
-                </p>
+                {selectedOrder.alamat && (
+                  <p className="text-slate-800">
+                    {selectedOrder.alamat}
+                    {selectedOrder.kecamatan ? `, ${selectedOrder.kecamatan}` : ''}
+                  </p>
+                )}
+                {(() => {
+                  const mapsUrl = buildGoogleMapsUrl(
+                    selectedOrder.latitude,
+                    selectedOrder.longitude
+                  );
+                  if (!mapsUrl) return null;
+                  return (
+                    <a
+                      href={mapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#ECFDF5] px-3 py-1.5 text-xs font-bold text-[#065F46] transition-colors hover:bg-[#0B8A4B] hover:text-white"
+                    >
+                      <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Buka di Google Maps</span>
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    </a>
+                  );
+                })()}
               </div>
             )}
 
