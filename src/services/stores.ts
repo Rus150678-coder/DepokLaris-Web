@@ -46,6 +46,10 @@ export type CreateStorePayload = {
   status?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  nik_last4?: string | null;
+  ktp_path?: string | null;
+  wa_verified_at?: string | null;
+  tos_version?: string | null;
 };
 
 export type UpdateStorePayload = {
@@ -138,11 +142,23 @@ export async function createStore(payload: CreateStorePayload): Promise<Store> {
   if (typeof payload.longitude === 'number' && Number.isFinite(payload.longitude)) {
     safePayload.longitude = payload.longitude;
   }
+  if (payload.nik_last4) safePayload.nik_last4 = payload.nik_last4;
+  if (payload.ktp_path) safePayload.ktp_path = payload.ktp_path;
+  if (payload.wa_verified_at) safePayload.wa_verified_at = payload.wa_verified_at;
+  if (payload.tos_version) safePayload.tos_version = payload.tos_version;
 
   let data: unknown = null;
   let error: { code?: string; message?: string } | null = null;
+  const optionalCols = [
+    'latitude',
+    'longitude',
+    'nik_last4',
+    'ktp_path',
+    'wa_verified_at',
+    'tos_version',
+  ];
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
     const res = await supabase
       .from(TABLE)
       .insert(safePayload)
@@ -154,8 +170,9 @@ export async function createStore(payload: CreateStorePayload): Promise<Store> {
 
     if (!error || !isUnknownColumnError(error)) break;
     const next = { ...safePayload };
-    delete next.latitude;
-    delete next.longitude;
+    for (const col of optionalCols) {
+      delete next[col];
+    }
     safePayload = next;
   }
 

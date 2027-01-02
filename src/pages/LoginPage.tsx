@@ -599,6 +599,15 @@ export function LoginPage() {
                   Daftar sekarang
                 </Link>
               </p>
+              <p className="text-[#64748B]">
+                Ingin berjualan?{' '}
+                <Link
+                  to="/daftar-seller"
+                  className="font-bold text-[#065F46] underline hover:text-[#0B8A4B]"
+                >
+                  Daftar Seller / Buka Toko
+                </Link>
+              </p>
               <Link
                 to="/"
                 className="inline-block font-semibold text-[#64748B] hover:text-[#1E293B] hover:underline"

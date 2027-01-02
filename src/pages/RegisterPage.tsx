@@ -191,6 +191,19 @@ export function RegisterPage() {
           </div>
 
           <div className="rounded-2xl bg-white p-6 shadow-[0_8px_32px_rgba(15,23,42,0.06)] sm:p-8">
+            {/* Switcher: Pembeli vs Seller / Buka Toko */}
+            <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-xl bg-[#F4F7F5] p-1">
+              <span className="inline-flex h-9 items-center justify-center rounded-lg bg-white text-xs font-extrabold text-[#065F46] shadow-sm sm:text-sm">
+                Akun Pembeli
+              </span>
+              <Link
+                to="/daftar-seller"
+                className="inline-flex h-9 items-center justify-center rounded-lg text-xs font-bold text-[#5B6B62] transition-colors hover:bg-[#ECFDF5] hover:text-[#0B8A4B] sm:text-sm"
+              >
+                Seller / Buka Toko
+              </Link>
+            </div>
+
             <div className="mb-6">
               <h2 className="text-2xl font-extrabold tracking-tight text-[#1E293B]">
                 Daftar Akun Pembeli
@@ -441,6 +454,15 @@ export function RegisterPage() {
             )}
 
             <div className="mt-6 space-y-3 border-t border-slate-100 pt-5 text-center text-sm">
+              <div className="rounded-xl border border-emerald-200 bg-[#ECFDF5] px-4 py-3 text-xs text-[#065F46] sm:text-sm">
+                Ingin berjualan produk UMKM?{' '}
+                <Link
+                  to="/daftar-seller"
+                  className="font-extrabold text-[#0B8A4B] underline hover:text-[#065F46]"
+                >
+                  Daftar Seller / Buka Toko
+                </Link>
+              </div>
               <p className="text-slate-600">
                 Sudah punya akun?{' '}
                 <Link

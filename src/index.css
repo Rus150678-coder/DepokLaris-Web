@@ -7,9 +7,9 @@
   --color-primary-dark: #065f46;
   --color-primary-light: #ecfdf5;
   --color-accent: #f59e0b;
-  --color-ink: #1e293b;
-  --color-muted: #64748b;
-  --color-surface: #f8fafc;
+  --color-ink: #17231c;
+  --color-muted: #5b6b62;
+  --color-surface: #f4f7f5;
 }
 
 @layer base {
@@ -20,8 +20,8 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #f8fafc;
-    color: #1e293b;
+    background-color: #f4f7f5;
+    color: #17231c;
     -webkit-font-smoothing: antialiased;
   }
 

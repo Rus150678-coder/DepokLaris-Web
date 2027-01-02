@@ -1,14 +1,21 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Trash2 } from 'lucide-react';
+import { FileText, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ConsoleLayout } from '../../components/ConsoleLayout';
 import { EmptyState } from '../../components/EmptyState';
 import { LocationPinPicker } from '../../components/LocationPinPicker';
+import { Modal } from '../../components/Modal';
+import {
+  SELLER_TERMS_SECTIONS,
+  SELLER_TOS_VERSION,
+} from '../../components/SellerTermsConsent';
+import { SellerRegistrationWizard } from '../../components/SellerRegistrationWizard';
 import { VerificationStatusText } from '../../components/StatusText';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { DEPOK_KECAMATAN, getErrorMessage, safeUrl } from '../../lib/format';
 import { isValidCoordPair, isWithinDepokBounds, type GeoCoords } from '../../lib/geo';
+import { supabase } from '../../lib/supabase';
 import { normalizeIndonesianMobileTo62 } from '../../lib/whatsapp';
 import {
   createStore,
@@ -45,6 +52,9 @@ export function SellerStorePage() {
   const [waError, setWaError] = useState<string | null>(null);
   const [pinCoords, setPinCoords] = useState<GeoCoords | null>(null);
   const [pinError, setPinError] = useState<string | null>(null);
+  const [termsModalOpen, setTermsModalOpen] = useState(false);
+
+  const tosStorageKey = user ? `depoklaris_seller_tos_${user.id}` : null;
 
   const applyStore = (s: Store | null, loc?: { latitude: number | null; longitude: number | null } | null) => {
     setStore(s);
@@ -179,6 +189,16 @@ export function SellerStorePage() {
     try {
       await deleteStore(store.id);
       applyStore(null);
+      if (tosStorageKey) {
+        try {
+          localStorage.removeItem(tosStorageKey);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      supabase.auth
+        .updateUser({ data: { seller_tos_version: null, seller_tos_accepted_at: null } })
+        .catch(() => {});
       await refreshStore();
       setConfirmDeleteOpen(false);
       success('Toko dihapus', 'Profil toko Anda telah dihapus.');
@@ -217,6 +237,15 @@ export function SellerStorePage() {
               </button>
             ) : undefined
           }
+        />
+      ) : !store ? (
+        <SellerRegistrationWizard
+          onSuccess={(created) => {
+            applyStore(created, {
+              latitude: created.latitude ?? null,
+              longitude: created.longitude ?? null,
+            });
+          }}
         />
       ) : (
         <div className="max-w-2xl rounded-2xl bg-white p-6 shadow-[0_2px_16px_rgba(15,23,42,0.05)]">
@@ -457,7 +486,15 @@ export function SellerStorePage() {
               </div>
             </div>
 
-            <div className="flex justify-end pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setTermsModalOpen(true)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748B] transition-colors hover:text-[#0B8A4B]"
+              >
+                <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Syarat &amp; Ketentuan Penjual</span>
+              </button>
               <button
                 type="submit"
                 disabled={saving}
@@ -469,6 +506,26 @@ export function SellerStorePage() {
           </form>
         </div>
       )}
+
+      <Modal
+        open={termsModalOpen}
+        onClose={() => setTermsModalOpen(false)}
+        title="Syarat & Ketentuan Penjual DepokLaris"
+        subtitle={`Versi ${SELLER_TOS_VERSION} · Berlaku bagi seluruh mitra UMKM Kota Depok`}
+      >
+        <div className="space-y-4">
+          {SELLER_TERMS_SECTIONS.map((section) => (
+            <section key={section.title} className="space-y-1">
+              <h3 className="text-sm font-bold text-[#065F46]">{section.title}</h3>
+              <ul className="list-disc space-y-1 pl-5 text-xs leading-relaxed text-[#475569]">
+                {section.points.map((pt) => (
+                  <li key={pt}>{pt}</li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </Modal>
 
       <ConfirmDialog
         open={confirmDeleteOpen}

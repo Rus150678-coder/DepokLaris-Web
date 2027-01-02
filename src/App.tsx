@@ -13,6 +13,7 @@ import { ProductDetailPage } from './pages/ProductDetailPage';
 import { QrConfirmPage } from './pages/QrConfirmPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { SellerRegisterPage } from './pages/SellerRegisterPage';
 import { ShopPage } from './pages/ShopPage';
 import { AdminCommissionsPage } from './pages/admin/AdminCommissionsPage';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
@@ -36,6 +37,7 @@ export default function App() {
               {/* Auth */}
               <Route path="/login" element={<LoginPage />} />
               <Route path="/daftar" element={<RegisterPage />} />
+              <Route path="/daftar-seller" element={<SellerRegisterPage />} />
               <Route path="/lupa-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/qr-konfirmasi" element={<QrConfirmPage />} />

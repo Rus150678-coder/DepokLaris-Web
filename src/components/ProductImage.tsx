@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Package } from 'lucide-react';
 import { safeUrl } from '../lib/format';
+import { getCatalogProductPhoto } from '../lib/productPhotos';
 
 interface ProductImageProps {
+  productId?: string | null;
   src?: string | null;
   fallbackSrc?: string | null;
   emoji?: string | null;
@@ -12,6 +14,7 @@ interface ProductImageProps {
 }
 
 export function ProductImage({
+  productId,
   src,
   fallbackSrc,
   emoji,
@@ -21,15 +24,20 @@ export function ProductImage({
 }: ProductImageProps) {
   const primary = safeUrl(src);
   const secondary = safeUrl(fallbackSrc);
-  const [activeSrc, setActiveSrc] = useState<string | null>(primary || secondary);
+  const catalogFallback = getCatalogProductPhoto(productId, alt);
+  const [activeSrc, setActiveSrc] = useState<string | null>(
+    primary || secondary || catalogFallback
+  );
 
   useEffect(() => {
-    setActiveSrc(primary || secondary);
-  }, [primary, secondary]);
+    setActiveSrc(primary || secondary || catalogFallback);
+  }, [primary, secondary, catalogFallback]);
 
   const handleError = () => {
-    if (activeSrc && secondary && activeSrc !== secondary) {
+    if (activeSrc && secondary && activeSrc !== secondary && activeSrc !== catalogFallback) {
       setActiveSrc(secondary);
+    } else if (activeSrc && catalogFallback && activeSrc !== catalogFallback) {
+      setActiveSrc(catalogFallback);
     } else {
       setActiveSrc(null);
     }

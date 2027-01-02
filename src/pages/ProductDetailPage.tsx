@@ -126,8 +126,9 @@ export function ProductDetailPage() {
             {/* Gallery & Description */}
             <div className="space-y-6 lg:col-span-7">
               <div className="overflow-hidden rounded-2xl bg-white shadow-[0_2px_16px_rgba(15,23,42,0.06)]">
-                <div className="aspect-[4/3] w-full bg-[#ECFDF5]">
+                <div className="aspect-square max-h-[500px] w-full bg-[#EEF4F0]">
                   <ProductImage
+                    productId={product.id}
                     src={product.foto_url}
                     fallbackSrc={product.image_url}
                     emoji={product.emoji || product.categories?.emoji}
@@ -151,14 +152,11 @@ export function ProductDetailPage() {
             {/* Contiguous Purchase Module */}
             <div className="space-y-6 rounded-2xl bg-white p-6 shadow-[0_2px_16px_rgba(15,23,42,0.06)] lg:sticky lg:top-24 lg:col-span-5">
               <div>
-                <div className="flex items-center gap-2 text-xs font-medium text-[#0B8A4B]">
-                  <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5">
-                    {product.categories?.nama || 'Umum'}
-                  </span>
-                  {product.stores?.kecamatan && (
-                    <span className="text-[#64748B]">· {product.stores.kecamatan}</span>
-                  )}
-                </div>
+                <p className="text-xs font-semibold text-[#0B8A4B]">
+                  {[product.categories?.nama || 'Umum', product.stores?.kecamatan]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
 
                 <h1 className="mt-2.5 text-2xl font-bold leading-snug text-[#1E293B]">
                   {product.nama}
@@ -244,7 +242,7 @@ export function ProductDetailPage() {
                     type="button"
                     onClick={handleAddToCart}
                     disabled={Number(product.stok ?? 0) <= 0}
-                    className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-[#0B8A4B] bg-white px-4 text-sm font-semibold text-[#0B8A4B] transition-colors duration-200 hover:bg-[#ECFDF5] disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400"
+                    className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full border border-[#0B8A4B] bg-white px-5 text-sm font-bold text-[#0B8A4B] transition-colors duration-200 hover:bg-[#ECFDF5] disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400"
                   >
                     <ShoppingCart className="h-4 w-4" aria-hidden="true" />
                     <span>Keranjang</span>
@@ -253,7 +251,7 @@ export function ProductDetailPage() {
                     type="button"
                     onClick={handleBuyNow}
                     disabled={Number(product.stok ?? 0) <= 0}
-                    className="inline-flex h-11 flex-1 items-center justify-center rounded-xl bg-[#0B8A4B] px-4 text-sm font-semibold text-white shadow-sm transition-colors duration-200 hover:bg-[#065F46] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+                    className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-[#0B8A4B] px-5 text-sm font-bold text-white shadow-sm transition-colors duration-200 hover:bg-[#065F46] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
                   >
                     {Number(product.stok ?? 0) > 0 ? 'Beli Sekarang' : 'Stok Habis'}
                   </button>
@@ -285,16 +283,14 @@ export function ProductDetailPage() {
                           <span>{product.stores.nomor_wa}</span>
                         </p>
                       )}
-                      <div className="flex flex-wrap items-center gap-1.5 pt-1.5 text-[11px] font-semibold">
-                        <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[#065F46]">
-                          {product.stores.bisa_cod ? 'COD' : 'Non-COD'}
-                        </span>
-                        <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-blue-700">
-                          {product.stores.bisa_antar_lokal
+                      <p className="pt-1 text-xs font-semibold text-[#065F46]">
+                        {[
+                          product.stores.bisa_cod ? 'COD' : 'Non-COD',
+                          product.stores.bisa_antar_lokal
                             ? 'Antar Lokal'
-                            : 'Pengiriman Reguler'}
-                        </span>
-                      </div>
+                            : 'Pengiriman Reguler',
+                        ].join(' · ')}
+                      </p>
                     </div>
                   </div>
                 </div>
